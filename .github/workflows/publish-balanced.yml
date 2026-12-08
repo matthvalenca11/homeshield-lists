@@ -1,0 +1,62 @@
+name: Publish Balanced DNS list
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "23 09 * * *"
+
+permissions: {}
+
+concurrency:
+  group: homeshield-balanced-pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Check out the publisher
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - name: Pin the current HaGeZi snapshot
+        run: |
+          git clone --no-checkout --filter=blob:none --depth=1 --branch main +            https://github.com/hagezi/dns-blocklists.git "$RUNNER_TEMP/hagezi"
+          git -C "$RUNNER_TEMP/hagezi" rev-parse HEAD > "$RUNNER_TEMP/source-commit"
+      - name: Build and sign the Balanced bundle
+        env:
+          HOMESHIELD_BALANCED_SIGNING_KEY: ${{ secrets.HOMESHIELD_BALANCED_SIGNING_KEY }}
+        run: |
+          set -eu
+          test -n "$HOMESHIELD_BALANCED_SIGNING_KEY"
+          umask 077
+          key=$(mktemp "$RUNNER_TEMP/list-key.XXXXXX")
+          trap 'rm -f "$key"' EXIT
+          printf '%s\n' "$HOMESHIELD_BALANCED_SIGNING_KEY" > "$key"
+          unset HOMESHIELD_BALANCED_SIGNING_KEY
+          source_commit=$(cat "$RUNNER_TEMP/source-commit")
+          generation=$(date -u +%s)
+          python3 tools/build_list_release.py "$RUNNER_TEMP/hagezi" "$source_commit" "$generation" +            "$key" "$RUNNER_TEMP/homeshield-pages"
+      - name: Upload the signed bundle and corresponding source
+        uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b # v4.0.0
+        with:
+          path: ${{ runner.temp }}/homeshield-pages
+
+  deploy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    needs: build
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.publish.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: publish
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4.0.5
