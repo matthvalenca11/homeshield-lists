@@ -25,7 +25,8 @@ jobs:
           persist-credentials: false
       - name: Pin the current HaGeZi snapshot
         run: |
-          git clone --no-checkout --filter=blob:none --depth=1 --branch main +            https://github.com/hagezi/dns-blocklists.git "$RUNNER_TEMP/hagezi"
+          upstream=https://github.com/hagezi/dns-blocklists.git
+          git clone --no-checkout --filter=blob:none --depth=1 --branch main "$upstream" "$RUNNER_TEMP/hagezi"
           git -C "$RUNNER_TEMP/hagezi" rev-parse HEAD > "$RUNNER_TEMP/source-commit"
       - name: Build and sign the Balanced bundle
         env:
@@ -40,7 +41,8 @@ jobs:
           unset HOMESHIELD_BALANCED_SIGNING_KEY
           source_commit=$(cat "$RUNNER_TEMP/source-commit")
           generation=$(date -u +%s)
-          python3 tools/build_list_release.py "$RUNNER_TEMP/hagezi" "$source_commit" "$generation" +            "$key" "$RUNNER_TEMP/homeshield-pages"
+          output="$RUNNER_TEMP/homeshield-pages"
+          python3 tools/build_list_release.py "$RUNNER_TEMP/hagezi" "$source_commit" "$generation" "$key" "$output"
       - name: Upload the signed bundle and corresponding source
         uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b # v4.0.0
         with:
